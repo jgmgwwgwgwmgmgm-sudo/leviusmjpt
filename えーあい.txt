@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: #fff;
+      color: #111;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Header */
+    header {
+      padding: 12px 16px;
+      border-bottom: 1px solid #e5e5e5;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+      z-index: 100;
+      background: #fff;
+    }
+    .menu-btn {
+      width: 36px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 5px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .menu-btn:hover { background: #f5f5f5; }
+    .menu-btn span {
+      display: block;
+      width: 18px;
+      height: 2px;
+      background: #111;
+      border-radius: 1px;
+      transition: transform 0.25s, opacity 0.25s;
+    }
+    .menu-btn.open span:nth-child(1) {
+      transform: translateY(7px) rotate(45deg);
+    }
+    .menu-btn.open span:nth-child(2) {
+      opacity: 0;
+    }
+    .menu-btn.open span:nth-child(3) {
+      transform: translateY(-7px) rotate(-45deg);
+    }
+    header h1 {
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      flex: 1;
+    }
+    .badge {
+      font-size: 0.7rem;
+      color: #666;
+      border: 1px solid #ddd;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    /* Side panel */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.25);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.25s, visibility 0.25s;
+      z-index: 200;
+    }
+    .overlay.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    .side-panel {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: min(50vw, 320px);
+      height: 100%;
+      background: #fff;
+      border-right: 1px solid #e5e5e5;
+      z-index: 300;
+      transform: translateX(-100%);
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      flex-direction: column;
+    }
+    .side-panel.open {
+      transform: translateX(0);
+    }
+    .panel-header {
+      padding: 16px;
+      border-bottom: 1px solid #e5e5e5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-header h2 {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .panel-close {
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      font-size: 1.2rem;
+      cursor: pointer;
+      border-radius: 6px;
+      color: #666;
+    }
+    .panel-close:hover { background: #f5f5f5; }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .panel-section {
+      margin-bottom: 20px;
+    }
+    .panel-section-title {
+      font-size: 0.7rem;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0 8px 8px;
+    }
+    .panel-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      background: transparent;
+      font-size: 0.9rem;
+      color: #111;
+      cursor: pointer;
+      border-radius: 8px;
+      text-align: left;
+      font-family: inherit;
+    }
+    .panel-item:hover { background: #f5f5f5; }
+    .panel-item .icon {
+      width: 20px;
+      text-align: center;
+      font-size: 1rem;
+    }
+    .panel-item.danger { color: #c00; }
+    .panel-item.danger:hover { background: #fff0f0; }
+
+    .panel-info {
+      padding: 12px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: #666;
+      line-height: 1.5;
+    }
+    .panel-info strong {
+      color: #111;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    /* Chat */
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .msg {
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      gap: 12px;
+      line-height: 1.65;
+    }
+    .msg.user { flex-direction: row-reverse; }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .msg.assistant .avatar { background: #111; color: #fff; }
+    .msg.user .avatar {
+      background: #fff;
+      color: #111;
+      border: 1px solid #ddd;
+    }
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 12px;
+      max-width: calc(100% - 48px);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.95rem;
+    }
+    .msg.assistant .bubble { background: #f5f5f5; color: #111; }
+    .msg.user .bubble { background: #111; color: #fff; }
+
+    .typing {
+      display: inline-flex;
+      gap: 4px;
+      padding: 6px 2px;
+    }
+    .typing span {
+      width: 5px;
+      height: 5px;
+      background: #999;
+      border-radius: 50%;
+      animation: bounce 1.2s infinite;
+    }
+    .typing span:nth-child(2) { animation-delay: 0.15s; }
+    .typing span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* Footer */
+    footer {
+      padding: 12px 16px 16px;
+      border-top: 1px solid #e5e5e5;
+      background: #fff;
+    }
+    .input-area {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      border: 1px solid #ddd;
+      border-radius: 14px;
+      padding: 8px 8px 8px 14px;
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+    .input-area:focus-within { border-color: #111; }
+    textarea {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: #111;
+      padding: 6px 0;
+      font-size: 0.95rem;
+      resize: none;
+      min-height: 24px;
+      max-height: 140px;
+      outline: none;
+      font-family: inherit;
+      line-height: 1.5;
+    }
+    #send {
+      background: #111;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      width: 36px;
+      height: 36px;
+      cursor: pointer;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+    #send:hover:not(:disabled) { opacity: 0.8; }
+    #send:disabled { opacity: 0.3; cursor: not-allowed; }
+    .hint {
+      text-align: center;
+      font-size: 0.7rem;
+      color: #aaa;
+      margin-top: 10px;
+    }
+
+    /* Dark mode */
+    body.dark {
+      background: #111;
+      color: #eee;
+    }
+    body.dark header,
+    body.dark footer,
+    body.dark .side-panel {
+      background: #111;
+      border-color: #333;
+    }
+    body.dark .menu-btn span { background: #eee; }
+    body.dark .menu-btn:hover,
+    body.dark .panel-close:hover,
+    body.dark .panel-item:hover { background: #222; }
+    body.dark .badge { color: #aaa; border-color: #444; }
+    body.dark .msg.assistant .avatar { background: #eee; color: #111; }
+    body.dark .msg.user .avatar { background: #111; color: #eee; border-color: #444; }
+    body.dark .msg.assistant .bubble { background: #222; color: #eee; }
+    body.dark .msg.user .bubble { background: #eee; color: #111; }
+    body.dark .input-area { border-color: #444; background: #111; }
+    body.dark .input-area:focus-within { border-color: #eee; }
+    body.dark textarea { color: #eee; }
+    body.dark #send { background: #eee; color: #111; }
+    body.dark .panel-info { background: #1a1a1a; color: #aaa; }
+    body.dark .panel-info strong { color: #eee; }
+    body.dark .hint { color: #555; }
+    body.dark .panel-item { color: #eee; }
+    body.dark .panel-item.danger { color: #f66; }
+    body.dark .panel-item.danger:hover { background: #2a1515; }
+  </style>
+</head>
+<body>
+  <!-- Side panel overlay -->
+  <div class="overlay" id="overlay"></div>
+
+  <!-- Side panel -->
+  <div class="side-panel" id="sidePanel">
+    <div class="panel-header">
+      <h2>メニュー</h2>
+      <button class="panel-close" id="panelClose">✕</button>
+    </div>
+    <div class="panel-body">
+      <div class="panel-section">
+        <div class="panel-section-title">チャット</div>
+        <button class="panel-item" id="btnNewChat">
+          <span class="icon">＋</span> 新しいチャット
+        </button>
+        <button class="panel-item danger" id="btnClear">
+          <span class="icon">🗑</span> 履歴を削除
+        </button>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-section-title">表示</div>
+        <button class="panel-item" id="btnTheme">
+          <span class="icon">◐</span> <span id="themeLabel">ダークモード</span>
+        </button>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-section-title">情報</div>
+        <div class="panel-info">
+          <strong>無料AI API</strong>
+          ログイン・APIキー不要<br>
+          制限：1秒1回 / 1日約1万回<br>
+          提供：apiaifree.com
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header>
+    <button class="menu-btn" id="menuBtn" title="メニュー">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+    <h1>AI Chat</h1>
+    <span class="badge">No login · Free</span>
+  </header>
+
+  <!-- Chat area -->
+  <div id="chat">
+    <div class="msg assistant">
+      <div class="avatar">AI</div>
+      <div class="bubble">こんにちは。何でも聞いてください。</div>
+    </div>
+  </div>
+
+  <!-- Input -->
+  <footer>
+    <div class="input-area">
+      <textarea id="input" rows="1" placeholder="メッセージを入力..."></textarea>
+      <button id="send" title="送信">↑</button>
+    </div>
+    <p class="hint">apiaifree.com · ログイン不要</p>
+  </footer>
+
+  <script>
+    const API = "https://api.apiaifree.com/v1/chat/completions";
+    const chat = document.getElementById("chat");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const menuBtn = document.getElementById("menuBtn");
+    const sidePanel = document.getElementById("sidePanel");
+    const overlay = document.getElementById("overlay");
+    const panelClose = document.getElementById("panelClose");
+
+    let messages = [
+      { role: "system", content: "あなたは親切で簡潔な日本語アシスタントです。ユーザーの質問に分かりやすく答えてください。" }
+    ];
+    let isDark = false;
+
+    // ── Menu toggle ──
+    function openMenu() {
+      sidePanel.classList.add("open");
+      overlay.classList.add("show");
+      menuBtn.classList.add("open");
+    }
+    function closeMenu() {
+      sidePanel.classList.remove("open");
+      overlay.classList.remove("show");
+      menuBtn.classList.remove("open");
+    }
+    function toggleMenu() {
+      if (sidePanel.classList.contains("open")) closeMenu();
+      else openMenu();
+    }
+    menuBtn.addEventListener("click", toggleMenu);
+    overlay.addEventListener("click", closeMenu);
+    panelClose.addEventListener("click", closeMenu);
+
+    // ── New chat ──
+    document.getElementById("btnNewChat").addEventListener("click", () => {
+      messages = [
+        { role: "system", content: "あなたは親切で簡潔な日本語アシスタントです。ユーザーの質問に分かりやすく答えてください。" }
+      ];
+      chat.innerHTML = `
+        <div class="msg assistant">
+          <div class="avatar">AI</div>
+          <div class="bubble">こんにちは。何でも聞いてください。</div>
+        </div>
+      `;
+      closeMenu();
+    });
+
+    // ── Clear history ──
+    document.getElementById("btnClear").addEventListener("click", () => {
+      if (!confirm("会話履歴をすべて削除しますか？")) return;
+      messages = [
+        { role: "system", content: "あなたは親切で簡潔な日本語アシスタントです。ユーザーの質問に分かりやすく答えてください。" }
+      ];
+      chat.innerHTML = `
+        <div class="msg assistant">
+          <div class="avatar">AI</div>
+          <div class="bubble">履歴を削除しました。新しく話しかけてください。</div>
+        </div>
+      `;
+      closeMenu();
+    });
+
+    // ── Theme toggle ──
+    document.getElementById("btnTheme").addEventListener("click", () => {
+      isDark = !isDark;
+      document.body.classList.toggle("dark", isDark);
+      document.getElementById("themeLabel").textContent = isDark ? "ライトモード" : "ダークモード";
+    });
+
+    // ── Input ──
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        send();
+      }
+    });
+    sendBtn.addEventListener("click", send);
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.innerHTML = `
+        <div class="avatar">${role === "user" ? "You" : "AI"}</div>
+        <div class="bubble">${escapeHtml(text)}</div>
+      `;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div.querySelector(".bubble");
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function send() {
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = "";
+      input.style.height = "auto";
+      sendBtn.disabled = true;
+      addMessage("user", text);
+      messages.push({ role: "user", content: text });
+
+      const typingBubble = addMessage("assistant", "");
+      typingBubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div>`;
+
+      try {
+        const res = await fetch(API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "free-ai",
+            messages: messages,
+            stream: true,
+            max_tokens: 2048,
+            temperature: 0.7
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.text();
+          throw new Error(`APIエラー ${res.status}: ${err}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let fullText = "";
+        typingBubble.innerHTML = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split("\n");
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const data = line.slice(6).trim();
+              if (data === "[DONE]") continue;
+              try {
+                const json = JSON.parse(data);
+                const delta = json.choices?.[0]?.delta?.content || "";
+                if (delta) {
+                  fullText += delta;
+                  typingBubble.textContent = fullText;
+                  chat.scrollTop = chat.scrollHeight;
+                }
+              } catch (_) {}
+            }
+          }
+        }
+
+        if (!fullText) fullText = "（応答が空でした）";
+        messages.push({ role: "assistant", content: fullText });
+
+      } catch (err) {
+        typingBubble.textContent = "エラー: " + err.message;
+        console.error(err);
+      } finally {
+        sendBtn.disabled = false;
+        input.focus();
+      }
+    }
+  </script>
+</body>
+</html>
